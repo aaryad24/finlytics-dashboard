@@ -1,0 +1,448 @@
+Here is a complete, ready-to-run Finance Dashboard HTML document that fulfills all assessment requirements with unique design elements and interactive features.
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Finlytics — Smart Finance Dashboard</title>
+    <!-- TailwindCSS + Fonts + Icons + Chart.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- override tailwind for custom smoothness -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- React & ReactDOM & Babel for JSX -->
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; transition: background 0.2s ease, color 0.2s; }
+        body.dark {
+            background: #0B1120;
+            color: #E5E7EB;
+        }
+        .dark .card-glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(2px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+        }
+        .card-glass {
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(2px);
+            border: 1px solid rgba(203,213,225,0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .card-glass:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 20px 25px -12px rgba(0,0,0,0.15);
+        }
+        .scrollbar-custom::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .scrollbar-custom::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+        .dark .scrollbar-custom::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        .scrollbar-custom::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+        button:active { transform: scale(0.97); }
+        .transaction-row {
+            transition: all 0.2s;
+        }
+        .transaction-row:hover {
+            background: rgba(99, 102, 241, 0.08);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-950 text-gray-800 dark:text-gray-200 transition-colors duration-300">
+
+<div id="root"></div>
+
+<script type="text/babel">
+    const { useState, useEffect, useReducer, useRef, useCallback } = React;
+
+    // -------------------- MOCK INITIAL DATA (realistic and varied) --------------------
+    const generateMockTransactions = () => [
+        { id: 't1', date: '2026-03-28', description: 'Grocery Store', amount: 84.50, type: 'expense', category: 'Food' },
+        { id: 't2', date: '2026-03-29', description: 'Freelance Payment', amount: 450.00, type: 'income', category: 'Freelance' },
+        { id: 't3', date: '2026-03-30', description: 'Netflix Subscription', amount: 15.99, type: 'expense', category: 'Entertainment' },
+        { id: 't4', date: '2026-03-31', description: 'Uber Ride', amount: 22.30, type: 'expense', category: 'Transport' },
+        { id: 't5', date: '2026-04-01', description: 'Salary March', amount: 3200.00, type: 'income', category: 'Salary' },
+        { id: 't6', date: '2026-04-01', description: 'Electric Bill', amount: 95.00, type: 'expense', category: 'Bills' },
+        { id: 't7', date: '2026-04-02', description: 'Coffee Shop', amount: 8.75, type: 'expense', category: 'Food' },
+        { id: 't8', date: '2026-04-02', description: 'Dividend', amount: 120.00, type: 'income', category: 'Investment' },
+        { id: 't9', date: '2026-04-03', description: 'New Headphones', amount: 79.99, type: 'expense', category: 'Shopping' },
+        { id: 't10', date: '2026-03-27', description: 'Gym Membership', amount: 45.00, type: 'expense', category: 'Health' }
+    ];
+
+    // reducer for transactions
+    const transactionsReducer = (state, action) => {
+        switch (action.type) {
+            case 'SET': return action.payload;
+            case 'ADD': return [action.payload, ...state];
+            case 'EDIT': return state.map(t => t.id === action.payload.id ? action.payload : t);
+            case 'DELETE': return state.filter(t => t.id !== action.payload);
+            default: return state;
+        }
+    };
+
+    // Helper: get from localStorage or init
+    const loadInitialTransactions = () => {
+        const stored = localStorage.getItem('fin_dashboard_transactions');
+        if (stored) {
+            try {
+                return JSON.parse(stored);
+            } catch(e) { return generateMockTransactions(); }
+        }
+        return generateMockTransactions();
+    };
+
+    // Helper: insights compute
+    const computeInsights = (transactions) => {
+        const expenses = transactions.filter(t => t.type === 'expense');
+        const incomes = transactions.filter(t => t.type === 'income');
+        const totalExpenses = expenses.reduce((sum, t) => sum + t.amount, 0);
+        const totalIncome = incomes.reduce((sum, t) => sum + t.amount, 0);
+        // highest spending category (expenses)
+        const categoryMap = new Map();
+        expenses.forEach(exp => {
+            categoryMap.set(exp.category, (categoryMap.get(exp.category) || 0) + exp.amount);
+        });
+        let highestCategory = { name: 'None', amount: 0 };
+        for (let [cat, amt] of categoryMap.entries()) {
+            if (amt > highestCategory.amount) highestCategory = { name: cat, amount: amt };
+        }
+        // monthly comparison (current month vs previous month expenses)
+        const now = new Date();
+        const currentMonth = now.getMonth();
+        const currentYear = now.getFullYear();
+        const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
+        const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
+
+        const currentMonthExp = expenses.filter(t => {
+            const d = new Date(t.date);
+            return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+        }).reduce((s, t) => s + t.amount, 0);
+        const prevMonthExp = expenses.filter(t => {
+            const d = new Date(t.date);
+            return d.getMonth() === prevMonth && d.getFullYear() === prevYear;
+        }).reduce((s, t) => s + t.amount, 0);
+        const percentChange = prevMonthExp === 0 ? (currentMonthExp > 0 ? 100 : 0) : ((currentMonthExp - prevMonthExp) / prevMonthExp * 100);
+        return { highestCategory, currentMonthExp, prevMonthExp, percentChange: percentChange.toFixed(1), totalExpenses, totalIncome };
+    };
+
+    // Chart update hooks (separate to avoid clutter)
+    const useCharts = (transactions, darkMode) => {
+        const lineChartRef = useRef(null);
+        const pieChartRef = useRef(null);
+        const lineInstance = useRef(null);
+        const pieInstance = useRef(null);
+
+        const updateCharts = useCallback(() => {
+            if (!lineChartRef.current || !pieChartRef.current) return;
+            // --- Line chart: last 7 days cumulative balance trend ---
+            const last7Days = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                last7Days.push(d.toISOString().slice(0,10));
+            }
+            const dailyNet = new Array(7).fill(0);
+            transactions.forEach(t => {
+                const tDate = t.date;
+                const idx = last7Days.indexOf(tDate);
+                if (idx !== -1) {
+                    const net = t.type === 'income' ? t.amount : -t.amount;
+                    dailyNet[idx] += net;
+                }
+            });
+            let cumulative = 0;
+            const cumulativeBalances = dailyNet.map(dayNet => { cumulative += dayNet; return cumulative; });
+            const labels = last7Days.map(d => d.slice(5)); // MM-DD
+
+            if (lineInstance.current) lineInstance.current.destroy();
+            const ctxLine = lineChartRef.current.getContext('2d');
+            lineInstance.current = new Chart(ctxLine, {
+                type: 'line',
+                data: { labels, datasets: [{ label: 'Balance Trend ($)', data: cumulativeBalances, borderColor: '#4F46E5', backgroundColor: 'rgba(79,70,229,0.1)', fill: true, tension: 0.3, pointBackgroundColor: '#818CF8', pointBorderColor: '#fff', pointRadius: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: darkMode ? '#E2E8F0' : '#1E293B' } } } }
+            });
+            // --- Pie chart: spending by category (expenses only)
+            const expensesOnly = transactions.filter(t => t.type === 'expense');
+            const catSum = {};
+            expensesOnly.forEach(exp => { catSum[exp.category] = (catSum[exp.category] || 0) + exp.amount; });
+            const pieLabels = Object.keys(catSum);
+            const pieData = Object.values(catSum);
+            if (pieInstance.current) pieInstance.current.destroy();
+            const ctxPie = pieChartRef.current.getContext('2d');
+            pieInstance.current = new Chart(ctxPie, {
+                type: 'pie',
+                data: { labels: pieLabels, datasets: [{ data: pieData, backgroundColor: ['#F97316', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B'], borderWidth: 0 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: darkMode ? '#CBD5E1' : '#334155' } } } }
+            });
+        }, [transactions, darkMode]);
+
+        useEffect(() => {
+            if (transactions) updateCharts();
+            return () => {
+                if (lineInstance.current) lineInstance.current.destroy();
+                if (pieInstance.current) pieInstance.current.destroy();
+            };
+        }, [transactions, darkMode, updateCharts]);
+
+        return { lineChartRef, pieChartRef };
+    };
+
+    // Main App Component
+    const App = () => {
+        const [transactions, dispatch] = useReducer(transactionsReducer, [], () => loadInitialTransactions());
+        const [role, setRole] = useState(() => localStorage.getItem('fin_role') || 'admin');
+        const [darkMode, setDarkMode] = useState(() => localStorage.getItem('fin_dark') === 'true');
+        const [searchTerm, setSearchTerm] = useState('');
+        const [typeFilter, setTypeFilter] = useState('all');
+        const [sortBy, setSortBy] = useState('date-desc');
+        const [showModal, setShowModal] = useState(false);
+        const [editingTransaction, setEditingTransaction] = useState(null);
+        const [formData, setFormData] = useState({ description: '', amount: '', date: '', type: 'expense', category: 'Food' });
+
+        // Persist transactions & role & darkmode
+        useEffect(() => {
+            localStorage.setItem('fin_dashboard_transactions', JSON.stringify(transactions));
+        }, [transactions]);
+        useEffect(() => { localStorage.setItem('fin_role', role); }, [role]);
+        useEffect(() => {
+            localStorage.setItem('fin_dark', darkMode);
+            if (darkMode) document.body.classList.add('dark');
+            else document.body.classList.remove('dark');
+        }, [darkMode]);
+
+        const { lineChartRef, pieChartRef } = useCharts(transactions, darkMode);
+
+        // Derived data: summary & insights
+        const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+        const totalExpenses = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+        const balance = totalIncome - totalExpenses;
+        const insights = computeInsights(transactions);
+
+        // Filtering & sorting logic
+        const filteredTransactions = transactions.filter(t => {
+            const matchesSearch = t.description.toLowerCase().includes(searchTerm.toLowerCase()) || t.category.toLowerCase().includes(searchTerm.toLowerCase());
+            const matchesType = typeFilter === 'all' ? true : t.type === typeFilter;
+            return matchesSearch && matchesType;
+        });
+        const sortedTransactions = [...filteredTransactions].sort((a, b) => {
+            if (sortBy === 'date-asc') return new Date(a.date) - new Date(b.date);
+            if (sortBy === 'date-desc') return new Date(b.date) - new Date(a.date);
+            if (sortBy === 'amount-asc') return a.amount - b.amount;
+            if (sortBy === 'amount-desc') return b.amount - a.amount;
+            return 0;
+        });
+
+        // Modal handlers (admin only)
+        const openAddModal = () => {
+            if (role !== 'admin') return;
+            setEditingTransaction(null);
+            setFormData({ description: '', amount: '', date: new Date().toISOString().slice(0,10), type: 'expense', category: 'Food' });
+            setShowModal(true);
+        };
+        const openEditModal = (transaction) => {
+            if (role !== 'admin') return;
+            setEditingTransaction(transaction);
+            setFormData({ description: transaction.description, amount: transaction.amount, date: transaction.date, type: transaction.type, category: transaction.category });
+            setShowModal(true);
+        };
+        const handleDelete = (id) => {
+            if (role !== 'admin') return;
+            if (window.confirm('Delete transaction?')) dispatch({ type: 'DELETE', payload: id });
+        };
+        const handleSave = () => {
+            if (!formData.description || !formData.amount || !formData.date) return alert('Please fill all fields');
+            const amountNum = parseFloat(formData.amount);
+            if (isNaN(amountNum) || amountNum <= 0) return alert('Amount must be positive number');
+            const newTransaction = {
+                id: editingTransaction ? editingTransaction.id : Date.now().toString(),
+                description: formData.description,
+                amount: amountNum,
+                date: formData.date,
+                type: formData.type,
+                category: formData.category,
+            };
+            if (editingTransaction) dispatch({ type: 'EDIT', payload: newTransaction });
+            else dispatch({ type: 'ADD', payload: newTransaction });
+            setShowModal(false);
+            setEditingTransaction(null);
+        };
+
+        // Category options based on type
+        const expenseCategories = ['Food', 'Transport', 'Entertainment', 'Bills', 'Shopping', 'Health', 'Other'];
+        const incomeCategories = ['Salary', 'Freelance', 'Investment', 'Gift', 'Bonus'];
+
+        // CSV export (extra touch)
+        const exportCSV = () => {
+            const headers = ['Date', 'Description', 'Category', 'Type', 'Amount'];
+            const rows = sortedTransactions.map(t => [t.date, t.description, t.category, t.type, t.amount]);
+            const csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `finance_export_${new Date().toISOString().slice(0,10)}.csv`;
+            link.click();
+        };
+
+        return (
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-8 animate-fade-in">
+                {/* Header with role & darkmode */}
+                <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
+                    <div>
+                        <h1 className="text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">Finlytics</h1>
+                        <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Smart financial overview · real-time insights</p>
+                    </div>
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center gap-2 bg-white dark:bg-gray-800 px-3 py-2 rounded-full shadow-sm border border-gray-200 dark:border-gray-700">
+                            <i className="fas fa-user-shield text-indigo-500"></i>
+                            <select value={role} onChange={(e) => setRole(e.target.value)} className="bg-transparent text-sm font-medium outline-none cursor-pointer">
+                                <option value="admin">👑 Admin (full control)</option>
+                                <option value="viewer">👁️ Viewer (read-only)</option>
+                            </select>
+                        </div>
+                        <button onClick={() => setDarkMode(!darkMode)} className="p-2 rounded-full bg-white dark:bg-gray-800 shadow-md text-xl w-10 h-10 flex items-center justify-center">
+                            {darkMode ? <i className="fas fa-sun text-yellow-400"></i> : <i className="fas fa-moon text-indigo-700"></i>}
+                        </button>
+                        {role === 'admin' && (
+                            <button onClick={exportCSV} className="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-2 transition"><i className="fas fa-download"></i> Export CSV</button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Summary Cards - glassmorphic */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8">
+                    <div className="card-glass rounded-2xl p-5 shadow-lg">
+                        <div className="flex items-center justify-between"><span className="text-gray-500 dark:text-gray-400 text-sm">Total Balance</span><i className="fas fa-wallet text-2xl text-indigo-500"></i></div>
+                        <p className="text-3xl font-bold mt-2">${balance.toLocaleString(undefined, {minimumFractionDigits:2})}</p>
+                    </div>
+                    <div className="card-glass rounded-2xl p-5 shadow-lg">
+                        <div className="flex items-center justify-between"><span className="text-gray-500 dark:text-gray-400 text-sm">Income</span><i className="fas fa-arrow-up text-green-500 text-xl"></i></div>
+                        <p className="text-3xl font-bold mt-2 text-green-600 dark:text-green-400">+${totalIncome.toLocaleString()}</p>
+                    </div>
+                    <div className="card-glass rounded-2xl p-5 shadow-lg">
+                        <div className="flex items-center justify-between"><span className="text-gray-500 dark:text-gray-400 text-sm">Expenses</span><i className="fas fa-arrow-down text-red-500 text-xl"></i></div>
+                        <p className="text-3xl font-bold mt-2 text-red-500">-${totalExpenses.toLocaleString()}</p>
+                    </div>
+                </div>
+
+                {/* Charts Row: Time & Category */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    <div className="card-glass rounded-2xl p-4 shadow-md">
+                        <h3 className="font-semibold text-lg flex items-center gap-2"><i className="fas fa-chart-line text-indigo-500"></i> Balance Trend (Last 7 days)</h3>
+                        <div className="h-64 mt-2"><canvas ref={lineChartRef}></canvas></div>
+                    </div>
+                    <div className="card-glass rounded-2xl p-4 shadow-md">
+                        <h3 className="font-semibold text-lg flex items-center gap-2"><i className="fas fa-chart-pie text-purple-500"></i> Spending by Category</h3>
+                        <div className="h-64 mt-2"><canvas ref={pieChartRef}></canvas></div>
+                    </div>
+                </div>
+
+                {/* Insights Section (smart analytics) */}
+                <div className="card-glass rounded-2xl p-5 mb-8 shadow-sm border-l-8 border-indigo-400">
+                    <h3 className="font-bold text-xl flex items-center gap-2"><i className="fas fa-lightbulb text-yellow-500"></i> Financial Insights</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3 text-sm">
+                        <div className="bg-indigo-50 dark:bg-indigo-950/40 p-3 rounded-xl"><i className="fas fa-chart-simple mr-2 text-indigo-600"></i> <strong>Highest spend:</strong> {insights.highestCategory.name} (${insights.highestCategory.amount.toFixed(2)})</div>
+                        <div className="bg-emerald-50 dark:bg-emerald-950/30 p-3 rounded-xl"><i className="fas fa-calendar-week mr-2 text-emerald-600"></i> <strong>Monthly change:</strong> {insights.percentChange > 0 ? `↑ ${insights.percentChange}%` : `↓ ${Math.abs(insights.percentChange)}%`} vs last month</div>
+                        <div className="bg-amber-50 dark:bg-amber-950/30 p-3 rounded-xl"><i className="fas fa-coins mr-2 text-amber-600"></i> <strong>This month expenses:</strong> ${insights.currentMonthExp.toFixed(2)}  {insights.currentMonthExp > insights.prevMonthExp ? '⚠️ higher than usual' : '✅ great saving'}</div>
+                    </div>
+                </div>
+
+                {/* Transactions Section with filters + actions */}
+                <div className="card-glass rounded-2xl p-5 shadow-md">
+                    <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                        <h2 className="text-xl font-bold flex items-center gap-2"><i className="fas fa-list-ul"></i> Transactions</h2>
+                        {role === 'admin' && (
+                            <button onClick={openAddModal} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-md transition flex items-center gap-2"><i className="fas fa-plus"></i> Add Transaction</button>
+                        )}
+                    </div>
+                    {/* Filter Bar */}
+                    <div className="flex flex-wrap gap-3 mb-5 bg-gray-100 dark:bg-gray-800/50 p-3 rounded-xl">
+                        <div className="flex-1 min-w-[150px]"><i className="fas fa-search text-gray-400 mr-1"></i><input type="text" placeholder="Search description / category" value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)} className="w-full p-2 rounded-lg border dark:bg-gray-700 border-gray-300 dark:border-gray-600 outline-none focus:ring-2 focus:ring-indigo-400"/></div>
+                        <select value={typeFilter} onChange={(e)=>setTypeFilter(e.target.value)} className="p-2 rounded-lg border dark:bg-gray-700"><option value="all">All Types</option><option value="income">Income</option><option value="expense">Expense</option></select>
+                        <select value={sortBy} onChange={(e)=>setSortBy(e.target.value)} className="p-2 rounded-lg border dark:bg-gray-700"><option value="date-desc">Latest first</option><option value="date-asc">Oldest first</option><option value="amount-desc">Highest amount</option><option value="amount-asc">Lowest amount</option></select>
+                        {(searchTerm || typeFilter !== 'all' || sortBy !== 'date-desc') && <button onClick={()=>{setSearchTerm(''); setTypeFilter('all'); setSortBy('date-desc');}} className="px-3 text-sm bg-gray-300 dark:bg-gray-600 rounded-lg">Reset</button>}
+                    </div>
+                    {/* Transactions list */}
+                    <div className="overflow-x-auto max-h-96 overflow-y-auto scrollbar-custom">
+                        <table className="min-w-full text-sm">
+                            <thead className="bg-gray-100 dark:bg-gray-800 sticky top-0">
+                                <tr className="text-left"><th className="p-3">Date</th><th>Description</th><th>Category</th><th>Type</th><th>Amount</th>{role === 'admin' && <th>Actions</th>}</tr>
+                            </thead>
+                            <tbody>
+                                {sortedTransactions.length === 0 ? (
+                                    <tr><td colSpan={role === 'admin' ? 6 : 5} className="text-center p-8 text-gray-400">✨ No transactions found. {role === 'admin' ? 'Add one using + button' : 'Switch to admin to add data'}</td></tr>
+                                ) : (
+                                    sortedTransactions.map(tx => (
+                                        <tr key={tx.id} className="transaction-row border-b border-gray-200 dark:border-gray-700 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20">
+                                            <td className="p-3">{tx.date}</td>
+                                            <td className="p-3 font-medium">{tx.description}</td>
+                                            <td className="p-3"><span className="px-2 py-1 rounded-full bg-gray-200 dark:bg-gray-700 text-xs">{tx.category}</span></td>
+                                            <td className="p-3">{tx.type === 'income' ? <span className="text-green-600"><i className="fas fa-arrow-up"></i> Income</span> : <span className="text-red-500"><i className="fas fa-arrow-down"></i> Expense</span>}</td>
+                                            <td className={`p-3 font-semibold ${tx.type === 'income' ? 'text-green-600' : 'text-red-500'}`}>${tx.amount.toFixed(2)}</td>
+                                            {role === 'admin' && (
+                                                <td className="p-3 space-x-2">
+                                                    <button onClick={() => openEditModal(tx)} className="text-blue-500 hover:scale-110 inline-block"><i className="fas fa-edit"></i></button>
+                                                    <button onClick={() => handleDelete(tx.id)} className="text-red-500 hover:scale-110"><i className="fas fa-trash-alt"></i></button>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="text-xs text-gray-400 mt-3 text-right">showing {sortedTransactions.length} of {transactions.length} transactions</div>
+                </div>
+
+                {/* Modal for Add/Edit */}
+                {showModal && (
+                    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowModal(false)}>
+                        <div className="bg-white dark:bg-gray-900 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-fade-in" onClick={(e) => e.stopPropagation()}>
+                            <h3 className="text-xl font-bold mb-4">{editingTransaction ? 'Edit Transaction' : 'New Transaction'}</h3>
+                            <div className="space-y-3">
+                                <input type="text" placeholder="Description" value={formData.description} onChange={e=>setFormData({...formData, description:e.target.value})} className="w-full p-2 border rounded-lg dark:bg-gray-800"/>
+                                <input type="number" placeholder="Amount ($)" value={formData.amount} onChange={e=>setFormData({...formData, amount:e.target.value})} className="w-full p-2 border rounded-lg dark:bg-gray-800"/>
+                                <input type="date" value={formData.date} onChange={e=>setFormData({...formData, date:e.target.value})} className="w-full p-2 border rounded-lg dark:bg-gray-800"/>
+                                <select value={formData.type} onChange={e=>setFormData({...formData, type:e.target.value, category: e.target.value === 'income' ? 'Salary' : 'Food'})} className="w-full p-2 border rounded-lg">
+                                    <option value="expense">Expense</option><option value="income">Income</option>
+                                </select>
+                                <select value={formData.category} onChange={e=>setFormData({...formData, category:e.target.value})} className="w-full p-2 border rounded-lg">
+                                    {(formData.type === 'expense' ? expenseCategories : incomeCategories).map(cat => <option key={cat}>{cat}</option>)}
+                                </select>
+                            </div>
+                            <div className="flex justify-end gap-3 mt-6">
+                                <button onClick={()=>setShowModal(false)} className="px-4 py-2 rounded-lg border">Cancel</button>
+                                <button onClick={handleSave} className="bg-indigo-600 text-white px-5 py-2 rounded-lg">Save</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
+```npm install chart.js react-chartjs-2
